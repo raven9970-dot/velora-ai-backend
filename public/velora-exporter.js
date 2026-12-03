@@ -31,6 +31,51 @@
     (state.salesLog || []).forEach(x => rows.push(['penjualan',x.id || '',x.namaProduk || x.nama || '',x.qty || '',x.uom || '', '',x.totalHarga || '', '', '',x.waktu || x.createdAt || '',x.keterangan || '',JSON.stringify(x)]));
     return rows;
   }
+
+  // UI-only first step: surface the existing Orchestra panel near the top of Ecosystem,
+  // without suggesting that individual agents are user-facing modules.
+  function arrangeOrchestrator() {
+    const panel = document.getElementById('panel-ecosystem');
+    const orchestrator = document.getElementById('aiOrchestrator');
+    if (!panel || !orchestrator) return;
+
+    const hero = panel.querySelector('.ecosystem-hero');
+    if (hero && hero.nextElementSibling !== orchestrator) hero.after(orchestrator);
+    else if (!hero && panel.firstElementChild !== orchestrator) panel.prepend(orchestrator);
+
+    const heading = orchestrator.querySelector('h2');
+    if (heading) heading.innerHTML = 'ORCHESTRATOR <span class="muted">Asisten bisnis</span>';
+    const note = orchestrator.querySelector('.ecosystem-note');
+    if (note) note.textContent = 'Satu asisten AI untuk membantu analisis dan pekerjaan bisnis. Ringkasan data toko hanya dikirim setelah persetujuan privasi.';
+
+    // Remove the old, duplicate intelligence-center card; the live Orchestra is now the center.
+    for (const card of panel.querySelectorAll('.card')) {
+      const title = card.querySelector('h2');
+      if (card !== orchestrator && title && /AI Intelligence Center/i.test(title.textContent)) card.remove();
+    }
+
+    // Rename the former Intelligence Center tile in the ecosystem grid; do not expose agent names.
+    for (const module of panel.querySelectorAll('.ecosystem-module')) {
+      const title = module.querySelector('strong');
+      if (title && /AI Intelligence Center/i.test(title.textContent)) {
+        title.textContent = 'ORCHESTRATOR';
+        const description = module.querySelector('p');
+        if (description) description.textContent = 'Asisten bisnis dan koordinasi pekerjaan dari satu tempat.';
+        const state = module.querySelector('.module-state');
+        if (state) state.textContent = 'MVP tersedia';
+      }
+    }
+
+    // Keep completion status concise; agent identities remain an implementation detail.
+    const status = document.getElementById('orcStatus');
+    if (status && !status.dataset.agentStatusCompact) {
+      status.dataset.agentStatusCompact = '1';
+      new MutationObserver(() => {
+        if (status.textContent.startsWith('Selesai')) status.textContent = 'Selesai';
+      }).observe(status, { childList: true, characterData: true, subtree: true });
+    }
+  }
+
   window.VeloraExternalExporter = {
     _test: { neutral, csv, sanitizeState, rowsForState },
     exportJson(state) {
@@ -49,4 +94,7 @@
       downloadBlob(new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' }), `velora-data-${stamp()}.xls`);
     }
   };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrangeOrchestrator, { once: true });
+  else arrangeOrchestrator();
 })();
