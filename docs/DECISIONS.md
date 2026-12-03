@@ -51,6 +51,6 @@ Sumber: VELORA PROJECTION_031226.docx (v1.0) + masukan review 03-12-2026.
 | Q-010 | Host worker Orchestra (bukan serverless Vercel) | TBD | TBD |
 | Q-011 | Tarif/aturan PPN dan pembulatan untuk POS | TBD | TBD |
 | Q-012 | Perangkat keras POS yang didukung (printer, scanner, cash drawer) | TBD | TBD |
-| Q-013 | TERBUKA: `gpt-4.1-mini` masih tersedia di API OpenAI tetapi berstatus deprecated (berhenti 14-01-2027). Akses akun belum diverifikasi karena tidak ada kredensial. Default dipertahankan sampai pengguna mengonfirmasi; sebelum 14-01-2027 set `VELORA_TEXT_MODEL` (mis. `gpt-6-luna`) ke model yang terverifikasi di akun, lalu redeploy | TBD | 2027-01-14 |
+| Q-013 | TERBUKA: `gpt-4.1-mini` masih tersedia di API OpenAI tetapi berstatus deprecated (berhenti 14-01-2027). Akses akun belum diverifikasi karena tidak ada kredensial. Default dipertahankan sampai pengguna mengonfirmasi; sebelum 14-01-2027 set `VELORA_TEXT_MODEL` ke ID model yang benar-benar tersedia dan sudah diverifikasi pada akun OpenAI, lalu redeploy. Jangan mengandalkan nama model contoh tanpa verifikasi akun | TBD | 2027-01-14 |
 | Q-014 | Data bisnis hanya di localStorage browser (hilang bila dihapus). Kapan backend dengan akun + database dibuat (Opsi B)? | TBD | TBD |
 | Q-015 | SELESAI: D-009 - pemberitahuan privasi + persetujuan eksplisit di UI sebelum ringkasan stok/penjualan dikirim ke OpenAI | - | 03-12-2026 |

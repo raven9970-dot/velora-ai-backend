@@ -1,12 +1,12 @@
 'use strict';
-const { cors, send, authorized, rateAllowed } = require('../../_lib');
+const { cors, send, authorized, rateAllowed, requestLimit, clientIp, readJson } = require('../../_lib');
 
 const MODELS = new Set(['gpt-image-2.5-flare', 'gpt-image-2.5-sunburst']);
 const SIZES = new Set(['1024x1024', '1024x1536', '1536x1024']);
 const QUALITIES = new Set(['low', 'medium', 'high']);
 
 module.exports = async (req, res) => {
-  cors(res, req);
+  if (!cors(res, req)) return send(res, 403, { error: 'Origin tidak diizinkan. Periksa VELORA_ALLOWED_ORIGINS.' });
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return send(res, 405, { error: 'Method tidak didukung.' });
   if (!authorized(req)) return send(res, 401, { error: 'Token akses VELORA tidak valid atau belum dikonfigurasi.' });
@@ -14,13 +14,11 @@ module.exports = async (req, res) => {
   const apiKey = process.env.OPENAI_API_KEY || '';
   if (!apiKey) return send(res, 503, { error: 'OPENAI_API_KEY belum diisi di Environment Variables Vercel.' });
 
-  const limit = Math.max(1, Number(process.env.DESIGNER_REQUESTS_PER_MINUTE || 3));
-  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
-  if (!rateAllowed(ip, limit)) return send(res, 429, { error: 'Batas permintaan sementara tercapai. Coba lagi satu menit kemudian.' });
+  const limit = requestLimit(process.env.DESIGNER_REQUESTS_PER_MINUTE, 3);
+  if (!rateAllowed('designer:' + clientIp(req), limit)) return send(res, 429, { error: 'Batas permintaan sementara tercapai. Coba lagi satu menit kemudian.' });
 
-  let input = req.body;
-  if (typeof input === 'string') { try { input = JSON.parse(input); } catch { input = null; } }
-  if (!input || typeof input !== 'object') return send(res, 400, { error: 'Format JSON tidak valid.' });
+  const input = readJson(req);
+  if (!input) return send(res, 400, { error: 'Format JSON tidak valid.' });
 
   const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : '';
   const model = MODELS.has(input.model) ? input.model : 'gpt-image-2.5-flare';
@@ -34,7 +32,6 @@ module.exports = async (req, res) => {
     upstream = await fetch('https://api.openai.com/v1/images/generations', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      // JPEG agar respons tetap di bawah batas ukuran respons Vercel (~4,5 MB).
       body: JSON.stringify({ model, prompt, size, quality, n: 1, output_format: 'jpeg', output_compression: 85 }),
       signal: AbortSignal.timeout(250000)
     });

@@ -6,7 +6,9 @@ class UpstreamError extends Error {
 
 function makeCallModel(apiKey, opts = {}) {
   const model = opts.model || process.env.VELORA_TEXT_MODEL || 'gpt-4.1-mini';
-  const timeoutMs = opts.timeoutMs || 60000;
+  // Ada beberapa panggilan model berurutan pada alur orkestrasi; timeout per panggilan
+  // 20 dtk menjaga total durasi tetap di bawah batas fungsi serverless.
+  const timeoutMs = opts.timeoutMs || 20000;
   const doFetch = opts.fetch || fetch;
   return async function callModel({ system, user, maxTokens, json }) {
     let res;
@@ -28,7 +30,11 @@ function makeCallModel(apiKey, opts = {}) {
     }
     const payload = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const message = (payload && payload.error && payload.error.message) || `Penyedia AI mengembalikan HTTP ${res.status}.`;
+      const upstreamMessage = payload && payload.error && payload.error.message;
+      if (res.status === 401) throw new UpstreamError(503, 'OPENAI_API_KEY ditolak. Periksa Environment Variables Vercel lalu redeploy.');
+      if (res.status === 403) throw new UpstreamError(503, 'Akun OpenAI tidak memiliki izin untuk model yang dikonfigurasi. Periksa akses model di akun Anda.');
+      if (res.status === 404) throw new UpstreamError(503, 'Model OpenAI tidak ditemukan atau tidak tersedia di akun. Periksa VELORA_TEXT_MODEL dan gunakan model yang telah diverifikasi.');
+      const message = upstreamMessage || `Penyedia AI mengembalikan HTTP ${res.status}.`;
       throw new UpstreamError(res.status === 429 ? 429 : 502, message);
     }
     const text = payload && payload.choices && payload.choices[0] && payload.choices[0].message && payload.choices[0].message.content;
