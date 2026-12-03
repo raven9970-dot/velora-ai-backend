@@ -6,7 +6,7 @@ const SIZES = new Set(['1024x1024', '1024x1536', '1536x1024']);
 const QUALITIES = new Set(['low', 'medium', 'high']);
 
 module.exports = async (req, res) => {
-  cors(res);
+  cors(res, req);
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return send(res, 405, { error: 'Method tidak didukung.' });
   if (!authorized(req)) return send(res, 401, { error: 'Token akses VELORA tidak valid atau belum dikonfigurasi.' });
@@ -34,6 +34,7 @@ module.exports = async (req, res) => {
     upstream = await fetch('https://api.openai.com/v1/images/generations', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      // JPEG agar respons tetap di bawah batas ukuran respons Vercel (~4,5 MB).
       body: JSON.stringify({ model, prompt, size, quality, n: 1, output_format: 'jpeg', output_compression: 85 }),
       signal: AbortSignal.timeout(250000)
     });

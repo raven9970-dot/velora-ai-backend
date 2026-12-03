@@ -1,84 +1,46 @@
-AGENTS.md
-Gunakan TypeScript
-Gunakan Tailwind CSS
-Jangan gunakan any
-Buat kode modular
-Tambahkan komentar untuk logika kompleks
-Selalu buat unit test
-Jangan install package baru tanpa alasan
+# AGENTS.md - VELORA
 
-# Root AGENTS
-@"
-# AGENTS.md
-## Dev environment tips
-- Use `pnpm dlx turbo run where <project_name>` to jump to a package instead of scanning with `ls`.
-- Run `pnpm install --filter <project_name>` to add the package to your workspace so Vite, ESLint, and TypeScript can see it.
-- Use `pnpm create vite@latest <project_name> -- --template react-ts` to spin up a new React + Vite package with TypeScript checks ready.
-- Check the name field inside each package's package.json to confirm the right name—skip the top-level one.
+## Kondisi repo (v6.1.4)
+- Aplikasi statis: `public/index.html` (satu file, state di localStorage) + `public/velora-exporter.js`.
+- API serverless Vercel (JavaScript CommonJS, Node 26.x): `api/health.js`, `api/ai/designer/generate.js` (gambar), `api/ai/orchestrator.js` (router + 4 agen). File berawalan `_` di `api/` adalah helper, bukan route: `_lib.js`, `_ai.js`, `_orchestrator-core.js`.
+- TIDAK ADA: database, akun pengguna, tenant, TypeScript, bundler, framework. Jangan menambahkannya tanpa keputusan tercatat di `docs/DECISIONS.md`.
+- Struktur monorepo penuh di dokumen VELORA PROJECTION adalah TARGET JANGKA PANJANG (keputusan D-007). Jangan membuat folder kosong atau paket "untuk nanti".
+- Environment Vercel: `OPENAI_API_KEY`, `VELORA_ACCESS_TOKEN` (min. 24 karakter). Opsional: `VELORA_ALLOWED_ORIGINS` (daftar origin, pisah koma), `VELORA_TEXT_MODEL`, `DESIGNER_REQUESTS_PER_MINUTE`, `ORCHESTRATOR_REQUESTS_PER_MINUTE`.
 
-## Testing instructions
-- Find the CI plan in the .github/workflows folder.
-- Run `pnpm turbo run test --filter <project_name>` to run every check defined for that package.
-- From the package root you can just call `pnpm test`. The commit should pass all tests before you merge.
-- To focus on one step, add the Vitest pattern: `pnpm vitest run -t "<test name>"`.
-- Fix any test or type errors until the whole suite is green.
-- After moving files or changing imports, run `pnpm lint --filter <project_name>` to be sure ESLint and TypeScript rules still pass.
-- Add or update tests for the code you change, even if nobody asked.
+## Larangan (wajib)
+- Jangan reset repo, hapus file valid, atau menulis ulang besar-besaran tanpa alasan tercatat.
+- Jangan menampilkan, menulis ke log, atau meng-commit secret/token/.env.
+- Jangan klaim test atau deployment berhasil tanpa output nyata yang dijalankan. Jangan tulis PASS untuk test yang belum dijalankan.
+- Jangan deploy production tanpa persetujuan eksplisit.
+- Jangan menyebut fitur/konektor "aktif" sebelum dibangun dan diuji.
+- Jangan menambah dependency baru tanpa alasan tertulis (saat ini nol dependency).
 
-## PR instructions
-- Title format: [<project_name>] <Title>
-- Always run `pnpm lint` and `pnpm test` before committing.
+## Invariant
+- Kode di `api/` tidak boleh memakai API browser (`window`, `document`); ada tes yang memeriksanya.
+- Secret hanya dari environment variable. `apiKey`/token pengguna tidak boleh ikut ke payload sync maupun file ekspor (`stateForCloud()` dan `sanitizeState()`); jangan menghilangkan pembersihan ini.
+- Setiap endpoint: cek method, cek token, validasi input (tipe, panjang, whitelist), rate limit, dan pesan error yang tidak membocorkan detail internal.
+- Agen AI tidak punya tool aksi. Tool yang mempublikasikan, membelanjakan, atau menulis data wajib punya gerbang approval di kode, bukan di prompt.
+- Data toko yang dikirim ke model dibungkus `<data_toko>` dan diperlakukan sebagai DATA, bukan instruksi.
+- Ringkasan data toko hanya dikirim ke model setelah pengguna membaca pemberitahuan privasi dan mencentang persetujuan; jangan hapus pemberitahuan/checkbox ini.
+- Ekspor CSV/Excel menetralkan formula (`neutral()`); jangan menulis sel mentah.
+- Rupiah sebagai integer; waktu bisnis Asia/Jakarta (berlaku penuh untuk backend baru; untuk kode klien lama, baca dulu sebelum mengubah).
 
-## Project Rules
-- Follow existing patterns
-- Keep code simple
-- Write maintainable code
-- Run tests before commit
+## Verifikasi sebelum commit
+- Jalankan `npm test` (runner bawaan Node, tanpa dependency). Laporkan keluaran nyata.
+- Perubahan UI (`public/index.html`): tes statis hanya memeriksa sintaks dan hal-hal kunci. Uji juga di browser/Android nyata dan katakan jelas bila belum dilakukan.
 
-## Skills
-See .agents/skills/*
-"@ | Out-File AGENTS.md -Encoding utf8
+## Skill (baca saat tugas menyentuh area itu)
+- `.agents/skills/orchestra/SKILL.md` : Orkestrator, agen, keamanan konten eksternal, biaya AI.
+- `.agents/skills/tenancy-auth/SKILL.md` : auth, tenant, RBAC (sebagian TARGET).
+- `.agents/skills/money-billing/SKILL.md` : uang, subscription, webhook (TARGET).
+- `.agents/skills/affiliate/SKILL.md` : affiliate (TARGET).
+- `.agents/skills/db-migrations/SKILL.md` : database dan migration (TARGET).
+Tiap skill memuat bagian "STATUS REPO SAAT INI"; yang berlabel TARGET belum ada di kode.
 
-# Folder structure
-New-Item -ItemType Directory -Force .agents\skills\frontend
-New-Item -ItemType Directory -Force .agents\skills\backend
-New-Item -ItemType Directory -Force .agents\skills\database
-New-Item -ItemType Directory -Force .agents\skills\testing
+## Dokumentasi
+- Keputusan dan pertanyaan terbuka: `docs/DECISIONS.md`. Jangan hapus keputusan lama; tandai SUPERSEDED.
+- Dokumen induk: VELORA PROJECTION_DDMMYY.docx. Ingatkan pengguna memperbaruinya setelah keputusan baru.
 
-# Frontend Skill
-@"
-# Frontend Skill
-
-- Use reusable components
-- Prefer existing UI patterns
-- Avoid inline styling
-"@ | Out-File .agents\skills\frontend\SKILL.md -Encoding utf8
-
-# Backend Skill
-@"
-# Backend Skill
-
-- Validate input
-- Handle errors properly
-- Keep business logic separated
-"@ | Out-File .agents\skills\backend\SKILL.md -Encoding utf8
-
-# Database Skill
-@"
-# Database Skill
-
-- Avoid SELECT *
-- Use indexes when appropriate
-- Use migrations for schema changes
-"@ | Out-File .agents\skills\database\SKILL.md -Encoding utf8
-
-# Testing Skill
-@"
-# Testing Skill
-
-- Add tests for new features
-- Verify edge cases
-- Run tests before PR
-"@ | Out-File .agents\skills\testing\SKILL.md -Encoding utf8
-
-Write-Host "✅ AGENTS.md setup selesai"
+## Gaya kode
+- Identifier bahasa Inggris; dokumentasi dan pesan ke pengguna akhir bahasa Indonesia.
+- Ikuti pola yang ada (CommonJS, `'use strict'`, fungsi kecil). Beri komentar untuk logika yang tidak jelas.
