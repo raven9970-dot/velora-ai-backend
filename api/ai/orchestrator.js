@@ -1,50 +1,30 @@
-/* VELORA AI Orkestrator: menyisipkan kartu ke tab AI Ecosystem. Dimuat setelah script utama. */
-(function () {
-  'use strict';
-  function ready(fn) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn(); }
-  ready(function () {
-    if (document.getElementById('aiOrchestrator')) return;
-    var anchor = Array.from(document.querySelectorAll('.card')).find(function (c) {
-      var h = c.querySelector('h2'); return h && /Integrasi Platform/i.test(h.textContent);
-    });
-    if (!anchor) return;
-    var card = document.createElement('div');
-    card.className = 'card'; card.id = 'aiOrchestrator';
-    card.innerHTML =
-      '<h2>AI Orkestrator <span class="muted">Multi-agen</span></h2>' +
-      '<div class="ecosystem-note" style="margin-bottom:9px;">Satu asisten yang membagi tugas ke agen: Analis Stok, Pemasaran, Desainer, dan Keuangan. Memakai URL dan token yang sama dengan AI Designer Studio.</div>' +
-      '<textarea id="orcMessage" maxlength="2000" placeholder="Contoh: Stok apa yang menipis dan buatkan caption promo untuk produk terlaris"></textarea>' +
-      '<div style="margin-top:8px;"><button type="button" class="btn-primary" id="btnOrcSend">Tanya Orkestrator</button></div>' +
-      '<div id="orcStatus" class="designer-status" role="status" aria-live="polite"></div>' +
-      '<div id="orcReply" style="white-space:pre-wrap;margin-top:8px;"></div>';
-    anchor.parentNode.insertBefore(card, anchor);
+'use strict';
+const { cors, send, authorized, rateAllowed, clientIp, readJson } = require('../_lib');
+const { makeCallModel, UpstreamError } = require('../_ai');
+const { runOrchestrator, sanitizeInput } = require('../_orchestrator-core');
 
-    function ctx() {
-      try {
-        var L = [];
-        (state.barang || []).slice(0, 40).forEach(function (b) { L.push('Stok: ' + b.nama + ' ' + b.stok + ' ' + (b.uom || '') + ' (batas ' + (b.limit == null ? '-' : b.limit) + ')'); });
-        (state.recipes || []).slice(0, 20).forEach(function (r) { L.push('Produk: ' + r.nama + ', harga jual ' + formatRp(getRecipeTotalSellPrice(r))); });
-        (state.salesLog || []).slice(-30).forEach(function (x) { L.push('Penjualan: ' + (x.namaProduk || x.nama || '?') + ' x' + (x.qty || '') + ' total ' + (x.totalHarga || '')); });
-        return L.join('\n').slice(0, 5500);
-      } catch (e) { return ''; }
-    }
-    async function send() {
-      var status = document.getElementById('orcStatus'), out = document.getElementById('orcReply');
-      var message = document.getElementById('orcMessage').value.trim();
-      if (!message) { status.textContent = 'Tulis pertanyaan dulu.'; status.className = 'designer-status err'; return; }
-      status.textContent = 'Orkestrator bekerja, mohon tunggu...'; status.className = 'designer-status'; out.textContent = '';
-      try {
-        var res = await fetch(designerApiUrl('/api/ai/orchestrator'), { method: 'POST', headers: designerHeaders(true), body: JSON.stringify({ message: message, context: ctx() }) });
-        var data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || ('Error ' + res.status));
-        out.textContent = data.reply || '(jawaban kosong)';
-        status.textContent = 'Selesai' + (data.agents && data.agents.length ? ' · agen dipakai: ' + data.agents.join(', ') : ' · dijawab langsung');
-        status.className = 'designer-status ok';
-      } catch (e) {
-        status.textContent = e instanceof TypeError ? 'Tidak bisa menjangkau server. Periksa URL, internet, dan Deployment Protection.' : e.message;
-        status.className = 'designer-status err';
-      }
-    }
-    document.getElementById('btnOrcSend').addEventListener('click', send);
-  });
-})();
+module.exports = async (req, res) => {
+  cors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method !== 'POST') return send(res, 405, { error: 'Method tidak didukung.' });
+  if (!authorized(req)) return send(res, 401, { error: 'Token akses VELORA tidak valid atau belum dikonfigurasi.' });
+
+  const apiKey = process.env.OPENAI_API_KEY || '';
+  if (!apiKey) return send(res, 503, { error: 'OPENAI_API_KEY belum diisi di Environment Variables Vercel.' });
+
+  const limit = Math.max(1, Number(process.env.ORCHESTRATOR_REQUESTS_PER_MINUTE || 6));
+  if (!rateAllowed('orc:' + clientIp(req), limit)) {
+    return send(res, 429, { error: 'Batas permintaan sementara tercapai. Coba lagi satu menit kemudian.' });
+  }
+
+  const parsed = sanitizeInput(readJson(req));
+  if (parsed.error) return send(res, 400, { error: parsed.error });
+
+  try {
+    const result = await runOrchestrator({ message: parsed.message, context: parsed.context, callModel: makeCallModel(apiKey) });
+    return send(res, 200, { ok: true, reply: result.reply, agents: result.agents });
+  } catch (error) {
+    if (error instanceof UpstreamError) return send(res, error.status, { error: error.message });
+    return send(res, 500, { error: 'Orkestrator gagal memproses permintaan.' });
+  }
+};

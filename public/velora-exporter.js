@@ -9,9 +9,19 @@
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
   function stamp() { return new Date().toISOString().replace(/[:.]/g, '-'); }
+  // Netralkan formula injection: sel teks berawalan = + - @ (selain angka) diberi tanda petik di depan.
+  function neutral(s) {
+    return (/^[=+\-@\t\r]/.test(s) && !/^-?\d+([.,]\d+)?$/.test(s)) ? "'" + s : s;
+  }
   function csv(value) {
-    const s = value == null ? '' : String(value);
+    const s = neutral(value == null ? '' : String(value));
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  // Salinan state untuk ekspor: apiKey tidak boleh ikut tertulis ke file backup.
+  function sanitizeState(state) {
+    const copy = JSON.parse(JSON.stringify(state || {}));
+    if (copy.cloud) delete copy.cloud.apiKey;
+    return copy;
   }
   function rowsForState(state) {
     const rows = [['jenis','id','nama','qty','satuan','harga_unit','harga_jual','hpp','batas_stok','tanggal','keterangan','data_json']];
@@ -22,8 +32,9 @@
     return rows;
   }
   window.VeloraExternalExporter = {
+    _test: { neutral, csv, sanitizeState, rowsForState },
     exportJson(state) {
-      const payload = { app: 'VELORA', exportedAt: new Date().toISOString(), data: state };
+      const payload = { app: 'VELORA', exportedAt: new Date().toISOString(), data: sanitizeState(state) };
       downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }), `velora-backup-${stamp()}.json`);
     },
     exportCsv(state) {
@@ -33,7 +44,7 @@
     exportExcel(state) {
       const rows = rowsForState(state);
       const html = '<!doctype html><html><head><meta charset="utf-8"></head><body><table border="1">' +
-        rows.map((row, i) => '<tr>' + row.map(cell => `<${i === 0 ? 'th' : 'td'}>${String(cell == null ? '' : cell).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</${i === 0 ? 'th' : 'td'}>`).join('') + '</tr>').join('') +
+        rows.map((row, i) => '<tr>' + row.map(cell => `<${i === 0 ? 'th' : 'td'}>${neutral(String(cell == null ? '' : cell)).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</${i === 0 ? 'th' : 'td'}>`).join('') + '</tr>').join('') +
         '</table></body></html>';
       downloadBlob(new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' }), `velora-data-${stamp()}.xls`);
     }

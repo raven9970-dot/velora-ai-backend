@@ -1,5 +1,9 @@
 {
   "framework": null,
   "buildCommand": "",
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "functions": {
+    "api/ai/designer/generate.js": { "maxDuration": 300 },
+    "api/ai/orchestrator.js": { "maxDuration": 120 }
+  }
 }

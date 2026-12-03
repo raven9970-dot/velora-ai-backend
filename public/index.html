@@ -1119,6 +1119,8 @@
       <div class="card" id="aiOrchestrator">
         <h2>AI Orkestrator <span class="muted">Multi-agen</span></h2>
         <div class="ecosystem-note" style="margin-bottom:9px;">Satu asisten yang membagi tugas ke agen: Analis Stok, Pemasaran, Desainer, dan Keuangan. Memakai URL dan token yang sama dengan AI Designer Studio.</div>
+        <div class="ecosystem-note" style="margin-bottom:9px;">Privasi: ringkasan stok dan penjualan toko (maks 5.500 karakter, tanpa data pelanggan) dikirim ke OpenAI melalui backend VELORA saat Anda memakai Orkestrator. Jangan menulis data pribadi sensitif di kolom pesan.</div>
+        <label style="display:flex;align-items:flex-start;gap:7px;color:var(--text);font-size:.63rem;line-height:1.45;margin-bottom:8px;"><input id="orcPrivacyAck" type="checkbox" style="width:auto;margin-top:2px;"> Saya sudah membaca pemberitahuan privasi dan menyetujui pengiriman ringkasan data toko ke OpenAI.</label>
         <textarea id="orcMessage" maxlength="2000" placeholder="Contoh: Stok apa yang menipis dan buatkan caption promo untuk produk terlaris"></textarea>
         <div style="margin-top:8px;"><button type="button" class="btn-primary" id="btnOrcSend">Tanya Orkestrator</button></div>
         <div id="orcStatus" class="designer-status" role="status" aria-live="polite"></div>
@@ -1312,6 +1314,13 @@
       }
     }
 
+    // ID workspace acak (tidak mudah ditebak). Pengguna lama tetap memakai ID yang sudah tersimpan.
+    function newWorkspaceId() {
+      const bytes = new Uint8Array(9);
+      (window.crypto || window.msCrypto).getRandomValues(bytes);
+      return "ws-" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
     function defaultState(existingCloud = null) {
       return {
         updatedAt: new Date().toISOString(),
@@ -1325,7 +1334,7 @@
           deviceId: existingCloud?.deviceId || "VELORA-DEV-1",
           endpoint: existingCloud?.endpoint || "",
           apiKey: existingCloud?.apiKey || "",
-          workspaceId: existingCloud?.workspaceId || "toko-utama",
+          workspaceId: existingCloud?.workspaceId || newWorkspaceId(),
           autoSync: existingCloud?.autoSync === "off" ? "off" : "on",
           lastSyncAt: ""
         }
@@ -2774,7 +2783,7 @@
       state.cloud.deviceId = document.getElementById("inputDeviceId").value.trim() || "VELORA-DEV-1";
       state.cloud.endpoint = document.getElementById("inputCloudEndpoint").value.trim();
       state.cloud.apiKey = document.getElementById("inputCloudApiKey").value.trim();
-      state.cloud.workspaceId = document.getElementById("inputWorkspaceId").value.trim() || "toko-utama";
+      state.cloud.workspaceId = document.getElementById("inputWorkspaceId").value.trim() || newWorkspaceId();
       state.cloud.autoSync = document.getElementById("selectAutoSyncMode").value === "off" ? "off" : "on";
     }
 
@@ -2815,6 +2824,13 @@
       return { url, opts };
     }
 
+    // Salinan state untuk dikirim ke backend: apiKey tidak boleh ikut terkirim.
+    function stateForCloud() {
+      const copy = JSON.parse(JSON.stringify(state));
+      if (copy.cloud) delete copy.cloud.apiKey;
+      return copy;
+    }
+
     async function pushToBackend({ silent = false } = {}) {
       const endpoint = state.cloud.endpoint;
       if (!endpoint) {
@@ -2834,7 +2850,7 @@
         provider: state.cloud.provider,
         updated_at: state.updatedAt,
         syncedAt: new Date().toISOString(),
-        payload: state
+        payload: stateForCloud()
       };
 
       try {
@@ -2988,6 +3004,8 @@
       const status = document.getElementById("orcStatus");
       const out = document.getElementById("orcReply");
       const message = document.getElementById("orcMessage").value.trim();
+      const privacyAck = document.getElementById("orcPrivacyAck");
+      if (!privacyAck.checked) { status.textContent = "Centang persetujuan privasi dulu sebelum mengirim data ke OpenAI."; status.className = "designer-status err"; return; }
       if (!message) { status.textContent = "Tulis pertanyaan dulu."; status.className = "designer-status err"; return; }
       status.textContent = "Orkestrator bekerja, mohon tunggu..."; status.className = "designer-status"; out.textContent = "";
       try {
@@ -3003,6 +3021,14 @@
       }
     }
     document.getElementById("btnOrcSend").addEventListener("click", sendOrchestrator);
+
+    const ORC_PRIVACY_KEY = "velora_orc_privacy_v1";
+    const orcPrivacyAck = document.getElementById("orcPrivacyAck");
+    if (localStorage.getItem(ORC_PRIVACY_KEY) === "1") orcPrivacyAck.checked = true;
+    orcPrivacyAck.addEventListener("change", () => {
+      if (orcPrivacyAck.checked) localStorage.setItem(ORC_PRIVACY_KEY, "1");
+      else localStorage.removeItem(ORC_PRIVACY_KEY);
+    });
 
     const DESIGNER_CONFIG_KEY = "velora_designer_connection_v611";
     let designerGeneratedUrl = "";
